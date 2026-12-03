@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Jacarandá — Juego Minimalista</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    * {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #f3e8f6;
+      font-family: 'Inter', sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .font-serif-title {
+      font-family: 'Cormorant Garamond', serif;
+    }
+    .glass-panel {
+      background: rgba(255, 250, 253, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(155, 114, 207, 0.28);
+      box-shadow: 0 20px 50px rgba(108, 72, 148, 0.14);
+    }
+    .mode-pill {
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .mode-pill.active {
+      background: linear-gradient(135deg, #7c4dff 0%, #9b6dff 100%);
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 6px 18px rgba(124, 77, 255, 0.28);
+    }
+    .pulse-soft {
+      animation: pulseSoft 2.8s infinite ease-in-out;
+    }
+    @keyframes pulseSoft {
+      0%, 100% { transform: scale(1); opacity: 0.92; }
+      50% { transform: scale(1.03); opacity: 1; }
+    }
+  </style>
+</head>
+<body class="relative w-full h-full">
+
+  <!-- Lienzo principal del juego -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- HUD superior minimalista (visible durante la partida) -->
+  <div id="hud" class="hidden fixed top-0 left-0 right-0 z-10 px-5 py-4 sm:px-8 sm:py-6 flex items-center justify-between pointer-events-none">
+    <!-- Contador de flores enteras recolectadas -->
+    <div class="flex items-center gap-3 px-4 py-2 rounded-full glass-panel">
+      <svg class="w-5 h-5 text-violet-600" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2C13.6 2 14.8 3.6 14.3 5.2C15.9 4.7 17.5 5.9 17.5 7.5C17.5 9.1 15.9 10.3 14.3 9.8C15.3 11.1 14.6 13 13 13.4C12.7 13.5 12.3 13.5 12 13.5C11.7 13.5 11.3 13.5 11 13.4C9.4 13 8.7 11.1 9.7 9.8C8.1 10.3 6.5 9.1 6.5 7.5C6.5 5.9 8.1 4.7 9.7 5.2C9.2 3.6 10.4 2 12 2ZM12 14.5C12.5 14.5 13 15.2 13 16.5C13 18.5 12.4 21 12 22C11.6 21 11 18.5 11 16.5C11 15.2 11.5 14.5 12 14.5Z"/>
+      </svg>
+      <span id="scoreDisplay" class="text-lg font-medium tracking-tight text-slate-800">0</span>
+    </div>
+
+    <!-- Temporizador + Botón discreto de menú -->
+    <div class="flex items-center gap-2.5 pointer-events-auto">
+      <div class="px-4 py-2 rounded-full glass-panel text-sm font-medium text-slate-700 tracking-wide">
+        <span id="timerDisplay">01:00</span>
+      </div>
+      <button id="menuBtn" type="button" aria-label="Volver al menú"
+        class="px-3.5 py-2 rounded-full glass-panel text-xs font-medium text-slate-700 hover:bg-white/90 active:scale-95 transition cursor-pointer">
+        Menú
+      </button>
+    </div>
+  </div>
+
+  <!-- Pantalla de inicio minimalista -->
+  <div id="startOverlay" class="fixed inset-0 z-20 flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-md w-full px-7 py-8 sm:px-9 sm:py-10 text-center">
+      <p class="text-xs uppercase tracking-[0.25em] text-violet-600/80 font-medium mb-2">Primavera Porteña</p>
+      <h1 class="font-serif-title text-4xl sm:text-5xl font-semibold text-slate-800 tracking-tight mb-3">
+        Jacarandá
+      </h1>
+      <p class="text-sm sm:text-base text-slate-600 leading-relaxed mb-7">
+        Mantené presionado <span class="font-medium text-violet-700">clic, toque o espacio</span> para frenar la canasta y crear una brisa suave que atrae solo las <span class="font-medium text-violet-700">flores enteras</span>.
+      </p>
+
+      <!-- Selector de duración -->
+      <div class="mb-7">
+        <span class="block text-[11px] uppercase tracking-[0.2em] text-slate-500 mb-3">Duración del paseo</span>
+        <div id="modeSelector" class="grid grid-cols-4 gap-2">
+          <button type="button" data-minutes="1" class="mode-pill active py-2.5 px-2 rounded-2xl border border-violet-200/80 bg-white/60 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer">
+            1 min
+          </button>
+          <button type="button" data-minutes="3" class="mode-pill py-2.5 px-2 rounded-2xl border border-violet-200/80 bg-white/60 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer">
+            3 min
+          </button>
+          <button type="button" data-minutes="5" class="mode-pill py-2.5 px-2 rounded-2xl border border-violet-200/80 bg-white/60 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer">
+            5 min
+          </button>
+          <button type="button" data-minutes="0" class="mode-pill py-2.5 px-2 rounded-2xl border border-violet-200/80 bg-white/60 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer">
+            Eterno ∞
+          </button>
+        </div>
+      </div>
+
+      <button id="startBtn" type="button"
+        class="pulse-soft w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-violet-600 to-purple-500 text-white font-medium text-base shadow-lg shadow-violet-500/25 hover:brightness-105 active:scale-[0.98] transition cursor-pointer">
+        Comenzar
+      </button>
+    </div>
+  </div>
+
+  <!-- Pantalla de resumen al finalizar el tiempo -->
+  <div id="endOverlay" class="hidden fixed inset-0 z-20 flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-sm w-full px-7 py-8 text-center">
+      <p class="text-xs uppercase tracking-[0.24em] text-violet-600/80 font-medium mb-2">Atardecer en calma</p>
+      <h2 class="font-serif-title text-3xl sm:text-4xl font-semibold text-slate-800 mb-2">
+        Cosecha violeta
+      </h2>
+      <p class="text-sm text-slate-600 mb-6">
+        Atrapaste flores enteras mientras la vereda se cubría de pétalos.
+      </p>
+
+      <div class="py-4 px-5 rounded-2xl bg-white/65 border border-violet-200/70 mb-7">
+        <div id="finalScore" class="font-serif-title text-5xl font-semibold text-violet-700 leading-none mb-1">0</div>
+        <div class="text-xs uppercase tracking-widest text-slate-500">flores recolectadas</div>
+      </div>
+
+      <button id="restartBtn" type="button"
+        class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-violet-600 to-purple-500 text-white font-medium text-base shadow-lg shadow-violet-500/25 hover:brightness-105 active:scale-[0.98] transition cursor-pointer">
+        Volver a jugar
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Jacarandá — Juego minimalista de un solo botón
+     * Ajuste 1: Atardecer porteño luminoso, pastel y etéreo (sin tonos oscuros).
+     * Ajuste 2: Árboles de jacarandá más altos y esbeltos (hasta la mitad superior / dos tercios).
+     * Ajuste 3: Ritmo de caída moderado y equilibrado tanto para pétalos como para flores enteras.
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const hud = document.getElementById('hud');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const timerDisplay = document.getElementById('timerDisplay');
+    const startOverlay = document.getElementById('startOverlay');
+    const endOverlay = document.getElementById('endOverlay');
+    const finalScoreEl = document.getElementById('finalScore');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const menuBtn = document.getElementById('menuBtn');
+    const modeButtons = document.querySelectorAll('.mode-pill');
+
+    // Estado principal del juego
+    let width = 0;
+    let height = 0;
+    let groundY = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    let gameState = 'menu'; // 'menu' | 'playing' | 'ended'
+    let selectedMinutes = 1; // 1, 3, 5 o 0 (Eterno)
+    let remainingSeconds = 60;
+    let score = 0;
+    let isBraking = false; // Único botón presionado
+
+    // Entidades del mundo
+    const basket = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      dir: 1,
+      width: 84,
+      height: 36,
+      breezePulse: 0
+    };
+
+    let bgPetals = [];        // Pétalos decorativos que caen en abundancia
+    let wholeFlowers = [];    // Flores enteras coleccionables
+    let groundCarpet = [];    // Alfombra densa acumulada en el suelo (hasta ~850 elementos)
+    let sparkles = [];        // Partículas luminosas al recolectar una flor
+    let trees = [];           // Árboles altos de jacarandá generados según el ancho
+    let clouds = [];          // Nubes pastel suaves en el cielo
+
+    const MAX_CARPET_ITEMS = 850;
+    let flowerSpawnTimer = 0;
+    let lastTimestamp = 0;
+
+    // Sintetizador Web Audio pentatónico suave (sin archivos externos)
+    let audioCtx = null;
+    const PENTATONIC_FREQS = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66];
+    let noteIndex = 0;
+
+    function playCatchNote() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        const freq = PENTATONIC_FREQS[noteIndex % PENTATONIC_FREQS.length];
+        noteIndex++;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.012, now + 0.45);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.11, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.58);
+      } catch (e) {
+        // Ignorar si el navegador bloquea audio antes de interacción
+      }
+    }
+
+    // Generación procedural de árboles altos y esbeltos de jacarandá en el horizonte
+    function buildJacarandaTrees() {
+      trees = [];
+      const count = Math.max(4, Math.ceil(width / 230));
+      for (let i = 0; i < count; i++) {
+        const normX = (i + 0.5) / count + (Math.random() - 0.5) * 0.08;
+        const x = normX * width;
+        // Árboles altos: alcanzan entre el 46% y el 66% de la altura total de la pantalla
+        const treeHeight = height * (0.46 + Math.random() * 0.20);
+        const depth = i % 2 === 0 ? 1 : 0.72; // Dos planos atmosféricos suaves
+
+        // Construir racimos de copa en capas tipo acuarela
+        const canopyClusters = [];
+        const crownCenterY = groundY - treeHeight * 0.72;
+        const crownRadiusX = Math.min(155, width * 0.14) * (0.85 + Math.random() * 0.35);
+        const crownRadiusY = treeHeight * 0.28;
+
+        const clusterCount = 15;
+        for (let c = 0; c < clusterCount; c++) {
+          const angle = (c / clusterCount) * Math.PI * 2 + Math.random() * 0.4;
+          const dist = Math.pow(Math.random(), 0.65);
+          const cx = Math.cos(angle) * crownRadiusX * dist;
+          const cy = Math.sin(angle) * crownRadiusY * dist - Math.abs(Math.cos(angle)) * 12;
+          const r = (28 + Math.random() * 34) * (depth === 1 ? 1 : 0.85);
+
+          // Paleta luminosa de acuarela violeta, lila, lavanda y luz rosada superior
+          const palette = [
+            'rgba(148, 108, 212, 0.30)',
+            'rgba(167, 130, 228, 0.32)',
+            'rgba(186, 152, 238, 0.34)',
+            'rgba(134, 96, 198, 0.26)',
+            'rgba(214, 178, 244, 0.36)'
+          ];
+          canopyClusters.push({
+            dx: cx,
+            dy: cy,
+            r,
+            color: palette[c % palette.length],
+            highlight: cy < -crownRadiusY * 0.25
+          });
+        }
+
+        // Ramas estilizadas ascendentes
+        const sway = (Math.random() - 0.5) * 26;
+        trees.push({
+          x,
+          treeHeight,
+          depth,
+          sway,
+          crownCenterY,
+          canopyClusters
+        });
+      }
+      // Ordenar para dibujar primero los más lejanos
+      trees.sort((a, b) => a.depth - b.depth);
+    }
+
+    function buildClouds() {
+      clouds = [];
+      for (let i = 0; i < 5; i++) {
+        clouds.push({
+          x: Math.random() * width,
+          y: height * (0.10 + Math.random() * 0.28),
+          rx: 90 + Math.random() * 130,
+          ry: 18 + Math.random() * 20,
+          speed: 3 + Math.random() * 4,
+          alpha: 0.22 + Math.random() * 0.16
+        });
+      }
+    }
+
+    function resize() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Franja inferior generosa para la alfombra violeta
+      const groundHeight = Math.max(82, Math.min(125, height * 0.14));
+      groundY = height - groundHeight;
+
+      basket.width = Math.max(78, Math.min(102, width * 0.11));
+      basket.height = Math.round(basket.width * 0.42);
+      basket.y = groundY - basket.height * 0.65;
+      if (basket.x === 0) {
+        basket.x = width * 0.5;
+      } else {
+        basket.x = Math.max(basket.width * 0.6, Math.min(width - basket.width * 0.6, basket.x));
+      }
+
+      buildJacarandaTrees();
+      buildClouds();
+    }
+
+    window.addEventListener('resize', resize);
+
+    // Crear un pétalo suelto decorativo (ritmo moderado y sereno)
+    function createBgPetal(randomY = false) {
+      const layer = Math.random(); // 0 = fondo lejano, 1 = primer plano
+      const colors = [
+        '#9d6be8',
+        '#b185f2',
+        '#8b58d9',
+        '#c39cf7',
+        '#a574ec'
+      ];
+      return {
+        x: Math.random() * width,
+        y: randomY ? Math.random() * groundY : -15 - Math.random() * 60,
+        size: 4.5 + layer * 4.5,
+        // Velocidad moderada y equilibrada (ni muy lenta ni vertiginosa)
+        vy: 36 + layer * 44 + Math.random() * 16,
+        vxBase: (Math.random() - 0.5) * 18,
+        swayFreq: 1.2 + Math.random() * 1.4,
+        swayAmp: 16 + layer * 22,
+        phase: Math.random() * Math.PI * 2,
+        rotation: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 2.2,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        alpha: 0.48 + layer * 0.42
+      };
+    }
+
+    // Crear una flor entera coleccionable (5 lóbulos tubulares + halo sutil)
+    function createWholeFlower() {
+      const margin = Math.max(48, width * 0.08);
+      const x = margin + Math.random() * (width - margin * 2);
+      const radius = Math.max(17, Math.min(22, width * 0.025));
+      return {
+        x,
+        y: -30,
+        radius,
+        // Velocidad moderada para dar tiempo de reacción cómodo con un solo botón
+        vy: 68 + Math.random() * 26,
+        vx: 0,
+        swayFreq: 1.4 + Math.random() * 0.8,
+        swayAmp: 22 + Math.random() * 16,
+        phase: Math.random() * Math.PI * 2,
+        rotation: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 1.4,
+        tilt: Math.random() * Math.PI * 2,
+        tiltSpeed: 1.6 + Math.random() * 1.0,
+        attracted: false
+      };
+    }
+
+    // Añadir un elemento (pétalo o flor entera) a la alfombra acumulada en el suelo
+    function addToCarpet(x, isFlower, radius, color) {
+      const carpetBand = height - groundY;
+      // Distribución natural en profundidad sobre la vereda
+      const depthRatio = Math.pow(Math.random(), 0.82);
+      const y = groundY + 4 + depthRatio * (carpetBand - 10);
+
+      groundCarpet.push({
+        x,
+        y,
+        isFlower,
+        radius: isFlower ? radius * 0.72 : radius * 0.95,
+        rotation: Math.random() * Math.PI * 2,
+        color: color || (isFlower ? '#8450d6' : '#a474eb'),
+        alpha: 0.72 + depthRatio * 0.25
+      });
+
+      if (groundCarpet.length > MAX_CARPET_ITEMS) {
+        groundCarpet.shift();
+      }
+    }
+
+    function spawnSparkles(x, y) {
+      for (let i = 0; i < 12; i++) {
+        const angle = (i / 12) * Math.PI * 2 + Math.random() * 0.3;
+        const speed = 35 + Math.random() * 65;
+        sparkles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 20,
+          life: 1,
+          size: 2.2 + Math.random() * 2.5
+        });
+      }
+    }
+
+    function initAmbientScene() {
+      bgPetals = [];
+      for (let i = 0; i < 72; i++) {
+        bgPetals.push(createBgPetal(true));
+      }
+      wholeFlowers = [];
+      sparkles = [];
+      // Pre-poblar suavemente la vereda con unos pocos pétalos iniciales
+      if (groundCarpet.length === 0) {
+        for (let i = 0; i < 110; i++) {
+          addToCarpet(Math.random() * width, Math.random() < 0.14, 6 + Math.random() * 4);
+        }
+      }
+    }
+
+    function formatTime(sec) {
+      if (selectedMinutes === 0) return '∞';
+      const s = Math.max(0, Math.ceil(sec));
+      const mins = Math.floor(s / 60);
+      const secs = s % 60;
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function startGame() {
+      score = 0;
+      noteIndex = 0;
+      scoreDisplay.textContent = '0';
+      remainingSeconds = selectedMinutes * 60;
+      timerDisplay.textContent = formatTime(remainingSeconds);
+
+      wholeFlowers = [];
+      sparkles = [];
+      groundCarpet = [];
+      for (let i = 0; i < 65; i++) {
+        addToCarpet(Math.random() * width, Math.random() < 0.12, 6 + Math.random() * 4);
+      }
+
+      flowerSpawnTimer = 0.6;
+      gameState = 'playing';
+      isBraking = false;
+
+      startOverlay.classList.add('hidden');
+      endOverlay.classList.add('hidden');
+      hud.classList.remove('hidden');
+    }
+
+    function endGame() {
+      gameState = 'ended';
+      isBraking = false;
+      hud.classList.add('hidden');
+      finalScoreEl.textContent = String(score);
+      endOverlay.classList.remove('hidden');
+    }
+
+    function returnToMenu() {
+      gameState = 'menu';
+      isBraking = false;
+      hud.classList.add('hidden');
+      endOverlay.classList.add('hidden');
+      startOverlay.classList.remove('hidden');
+    }
+
+    // Controles de selección de modo
+    modeButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        modeButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedMinutes = Number(btn.dataset.minutes);
+      });
+    });
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+    menuBtn.addEventListener('click', returnToMenu);
+
+    // Control de un solo botón: Mouse, Touch y Barra Espaciadora
+    function setBrake(active) {
+      if (gameState !== 'playing') return;
+      isBraking = active;
+      if (active) {
+        // Frenado zen inmediato y suave al presionar el botón
+        basket.vx *= 0.22;
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      setBrake(true);
+    });
+    window.addEventListener('pointerup', () => setBrake(false));
+    window.addEventListener('pointercancel', () => setBrake(false));
+    window.addEventListener('blur', () => setBrake(false));
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (gameState === 'playing') {
+          setBrake(true);
+        } else if (gameState === 'menu') {
+          startGame();
+        }
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        setBrake(false);
+      }
+    });
+
+    // Renderizado del fondo luminoso de atardecer porteño
+    function drawBackground(dt) {
+      // 1. Cielo degradado luminoso pastel (lavanda claro -> crema rosado -> durazno cálido)
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+      skyGrad.addColorStop(0.00, '#dfd4f5'); // Lavanda cielo luminoso arriba
+      skyGrad.addColorStop(0.38, '#efe3f7'); // Malva pastel muy claro
+      skyGrad.addColorStop(0.72, '#fbe8e2'); // Crema rosado suave
+      skyGrad.addColorStop(1.00, '#fde2c4'); // Resplandor durazno dorado en el horizonte
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, groundY);
+
+      // 2. Resplandor solar difuso y cálido cerca del horizonte
+      const sunX = width * 0.68;
+      const sunY = groundY * 0.78;
+      const sunRadius = Math.max(width, height) * 0.42;
+      const sunGlow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, sunRadius);
+      sunGlow.addColorStop(0, 'rgba(255, 247, 224, 0.85)');
+      sunGlow.addColorStop(0.35, 'rgba(255, 226, 186, 0.42)');
+      sunGlow.addColorStop(1, 'rgba(255, 226, 186, 0)');
+      ctx.fillStyle = sunGlow;
+      ctx.fillRect(0, 0, width, groundY);
+
+      // 3. Nubes etéreas pastel
+      clouds.forEach(c => {
+        c.x += c.speed * dt;
+        if (c.x - c.rx > width) c.x = -c.rx;
+        const cGrad = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, c.rx);
+        cGrad.addColorStop(0, `rgba(255, 250, 252, ${c.alpha})`);
+        cGrad.addColorStop(1, 'rgba(255, 250, 252, 0)');
+        ctx.fillStyle = cGrad;
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 4. Árboles altos y esbeltos de jacarandá en el horizonte
+      trees.forEach(tree => {
+        ctx.save();
+        const alphaScale = tree.depth === 1 ? 1 : 0.65;
+
+        // Tronco y ramas estilizadas en tono malva-grisáceo suave (nunca negro)
+        ctx.strokeStyle = `rgba(126, 104, 146, ${0.42 * alphaScale})`;
+        ctx.lineCap = 'round';
+
+        const baseX = tree.x;
+        const baseY = groundY + 2;
+        const forkY = groundY - tree.treeHeight * 0.44;
+        const topX = baseX + tree.sway;
+
+        // Tronco principal esbelto
+        ctx.lineWidth = tree.depth === 1 ? 6.5 : 4.5;
+        ctx.beginPath();
+        ctx.moveTo(baseX, baseY);
+        ctx.quadraticCurveTo(baseX + tree.sway * 0.35, groundY - tree.treeHeight * 0.22, topX, forkY);
+        ctx.stroke();
+
+        // Ramas superiores abiertas que sostienen la copa alta
+        ctx.lineWidth = tree.depth === 1 ? 3.5 : 2.4;
+        const branches = [
+          { dx: -tree.treeHeight * 0.16, dy: -tree.treeHeight * 0.25 },
+          { dx: tree.treeHeight * 0.17, dy: -tree.treeHeight * 0.24 },
+          { dx: -tree.treeHeight * 0.05, dy: -tree.treeHeight * 0.31 },
+          { dx: tree.treeHeight * 0.07, dy: -tree.treeHeight * 0.30 }
+        ];
+        branches.forEach(b => {
+          ctx.beginPath();
+          ctx.moveTo(topX, forkY + 6);
+          ctx.quadraticCurveTo(
+            topX + b.dx * 0.45,
+            forkY + b.dy * 0.55,
+            topX + b.dx,
+            forkY + b.dy
+          );
+          ctx.stroke();
+        });
+
+        // Copa frondosa y alta en capas de acuarela violeta y lavanda iluminada
+        tree.canopyClusters.forEach(cl => {
+          const cx = topX + cl.dx;
+          const cy = tree.crownCenterY + cl.dy;
+          const grad = ctx.createRadialGradient(cx, cy - cl.r * 0.15, cl.r * 0.1, cx, cy, cl.r);
+          grad.addColorStop(0, cl.highlight ? 'rgba(218, 184, 248, 0.44)' : cl.color);
+          grad.addColorStop(0.65, cl.color);
+          grad.addColorStop(1, 'rgba(176, 142, 232, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, cl.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.restore();
+      });
+
+      // 5. Bruma luminosa sutil sobre la línea del horizonte
+      const mistGrad = ctx.createLinearGradient(0, groundY - 36, 0, groundY + 4);
+      mistGrad.addColorStop(0, 'rgba(253, 235, 218, 0)');
+      mistGrad.addColorStop(1, 'rgba(253, 235, 218, 0.55)');
+      ctx.fillStyle = mistGrad;
+      ctx.fillRect(0, groundY - 36, width, 40);
+
+      // 6. Vereda luminosa cálida (tono piedra clara / arena lavanda suave)
+      const groundGrad = ctx.createLinearGradient(0, groundY, 0, height);
+      groundGrad.addColorStop(0, '#efe2ea');
+      groundGrad.addColorStop(0.45, '#e6d6e5');
+      groundGrad.addColorStop(1, '#dcc8de');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, groundY, width, height - groundY);
+
+      // Línea sutil del cordón / horizonte
+      ctx.strokeStyle = 'rgba(168, 134, 194, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(width, groundY);
+      ctx.stroke();
+    }
+
+    // Dibujar una flor entera de jacarandá (5 lóbulos + centro claro + halo suave)
+    function drawWholeFlower(x, y, radius, rotation, tiltScale = 1, alpha = 1, glow = true) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.scale(1, Math.max(0.45, Math.abs(Math.cos(tiltScale)) * 0.45 + 0.55));
+      ctx.globalAlpha = alpha;
+
+      if (glow) {
+        const halo = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius * 1.65);
+        halo.addColorStop(0, 'rgba(255, 250, 255, 0.65)');
+        halo.addColorStop(0.6, 'rgba(168, 118, 245, 0.22)');
+        halo.addColorStop(1, 'rgba(168, 118, 245, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 5 pétalos redondeados de flor de jacarandá
+      for (let i = 0; i < 5; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI * 2) / 5);
+        const pGrad = ctx.createLinearGradient(0, 0, 0, -radius);
+        pGrad.addColorStop(0, '#6d35d1');
+        pGrad.addColorStop(0.55, '#8b54e8');
+        pGrad.addColorStop(1, '#b68df8');
+
+        ctx.fillStyle = pGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(-radius * 0.52, -radius * 0.35, -radius * 0.48, -radius * 0.98, 0, -radius);
+        ctx.bezierCurveTo(radius * 0.48, -radius * 0.98, radius * 0.52, -radius * 0.35, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Garganta clara característica de la flor
+      ctx.fillStyle = '#f8f0ff';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Dibujar un pétalo individual
+    function drawPetal(x, y, size, rotation, color, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, size, size * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Dibujar la alfombra acumulada de pétalos y flores en el piso
+    function drawGroundCarpet() {
+      for (let i = 0; i < groundCarpet.length; i++) {
+        const item = groundCarpet[i];
+        if (item.isFlower) {
+          drawWholeFlower(item.x, item.y, item.radius, item.rotation, 0.8, item.alpha, false);
+        } else {
+          drawPetal(item.x, item.y, item.radius, item.rotation, item.color, item.alpha);
+        }
+      }
+    }
+
+    // Dibujar la canasta minimalista y el efecto de brisa ascendente
+    function drawBasket() {
+      const { x, y, width: w, height: h } = basket;
+      const braking = isBraking;
+      const tilt = basket.vx * 0.00045;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt);
+
+      // Sombra suave bajo la canasta al frenar, sin haz ni columna de luz
+      ctx.beginPath();
+      ctx.ellipse(0, h * 0.56, w * (braking ? 0.54 : 0.48), braking ? 7 : 5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = braking ? 'rgba(98, 72, 136, 0.16)' : 'rgba(90, 74, 118, 0.11)';
+      ctx.fill();
+
+      // Pequeñas motas de aire ascendentes muy tenues al sostener la brisa
+      if (braking) {
+        const t = performance.now() * 0.004;
+        for (let i = -2; i <= 2; i++) {
+          const phase = ((t + i * 0.37) % 1 + 1) % 1;
+          const moteX = i * (w * 0.17) + Math.sin(t * 1.6 + i) * 3;
+          const moteY = -h * 0.45 - phase * 26;
+          const alpha = Math.sin(phase * Math.PI) * 0.24;
+          ctx.beginPath();
+          ctx.arc(moteX, moteY, 1.8, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 252, 255, ${alpha.toFixed(3)})`;
+          ctx.fill();
+        }
+      }
+
+      // Cuerpo minimalista limpio de la canasta
+      const bodyGrad = ctx.createLinearGradient(0, -h * 0.4, 0, h * 0.5);
+      bodyGrad.addColorStop(0, braking ? '#9a7ec4' : '#8b71b3');
+      bodyGrad.addColorStop(1, braking ? '#6c5194' : '#5e4684');
+
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.46, -h * 0.35);
+      ctx.lineTo(w * 0.46, -h * 0.35);
+      ctx.quadraticCurveTo(w * 0.42, h * 0.46, w * 0.28, h * 0.48);
+      ctx.lineTo(-w * 0.28, h * 0.48);
+      ctx.quadraticCurveTo(-w * 0.42, h * 0.46, -w * 0.46, -h * 0.35);
+      ctx.closePath();
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+
+      // Trama sutil diagonal en el cuerpo del canasto
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(255, 250, 255, 0.14)';
+      ctx.lineWidth = 1.2;
+      for (let i = -w; i <= w; i += 10) {
+        ctx.beginPath();
+        ctx.moveTo(i, -h * 0.4);
+        ctx.lineTo(i + 12, h * 0.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Borde superior limpio y delicado (con un leve realce de freno sin resplandor exagerado)
+      ctx.beginPath();
+      ctx.roundRect(-w * 0.5, -h * 0.48, w, h * 0.22, 6);
+      ctx.fillStyle = braking ? '#f7e8d8' : '#efe3f7';
+      ctx.fill();
+      ctx.lineWidth = braking ? 1.8 : 1.3;
+      ctx.strokeStyle = braking ? 'rgba(116, 86, 156, 0.65)' : 'rgba(104, 82, 138, 0.45)';
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Actualización de física y lógica
+    function update(dt, timeSec) {
+      // Movimiento pausado y zen de la canasta: se detiene al mantener presionado
+      const cruiseSpeed = Math.min(135, Math.max(85, width * 0.11));
+      if (isBraking && gameState === 'playing') {
+        basket.vx *= Math.pow(0.0015, dt);
+        if (Math.abs(basket.vx) < 1.2) basket.vx = 0;
+      } else {
+        const targetVx = basket.dir * cruiseSpeed;
+        basket.vx += (targetVx - basket.vx) * Math.min(1, dt * 4.5);
+      }
+      basket.x += basket.vx * dt;
+
+      const minX = basket.width * 0.62;
+      const maxX = width - basket.width * 0.62;
+      if (basket.x <= minX) {
+        basket.x = minX;
+        basket.dir = 1;
+      } else if (basket.x >= maxX) {
+        basket.x = maxX;
+        basket.dir = -1;
+      }
+
+      // Actualizar temporizador en partida
+      if (gameState === 'playing' && selectedMinutes > 0) {
+        remainingSeconds -= dt;
+        if (remainingSeconds <= 0) {
+          remainingSeconds = 0;
+          timerDisplay.textContent = '00:00';
+          endGame();
+          return;
+        }
+        timerDisplay.textContent = formatTime(remainingSeconds);
+      }
+
+      // 1. Pétalos sueltos decorativos: al frenar, la brisa los atrae suavemente hacia la zona de la canasta
+      for (let i = 0; i < bgPetals.length; i++) {
+        const p = bgPetals[i];
+        let breezeVx = 0;
+        let breezeVy = 0;
+
+        if (isBraking && gameState === 'playing') {
+          const dx = basket.x - p.x;
+          const dy = (basket.y - 14) - p.y;
+          const dist = Math.hypot(dx, dy);
+          const petalBreezeRadius = Math.max(220, width * 0.26);
+
+          if (dist < petalBreezeRadius && dist > 1) {
+            const pull = Math.pow(1 - dist / petalBreezeRadius, 1.15);
+            breezeVx = (dx / dist) * (95 + pull * 150);
+            breezeVy = (dy / dist) * (55 + pull * 95) - 24 * pull;
+          }
+        }
+
+        const sway = Math.cos(timeSec * p.swayFreq + p.phase) * p.swayAmp;
+        p.x += (p.vxBase + sway * 0.45 + breezeVx) * dt;
+        p.y += Math.max(10, p.vy + breezeVy) * dt;
+        p.rotation += p.rotSpeed * dt;
+
+        if (p.x < -20) p.x = width + 20;
+        if (p.x > width + 20) p.x = -20;
+
+        // Al llegar al suelo, se suman a la alfombra violeta
+        if (p.y >= groundY + 2) {
+          addToCarpet(p.x, false, p.size, p.color);
+          bgPetals[i] = createBgPetal(false);
+        }
+      }
+
+      // 2. Generación y física de flores enteras coleccionables (ritmo pausado y zen)
+      flowerSpawnTimer -= dt;
+      if (flowerSpawnTimer <= 0) {
+        wholeFlowers.push(createWholeFlower());
+        // Intervalo pausado: entre 1.35s y 2.05s
+        flowerSpawnTimer = 1.35 + Math.random() * 0.70;
+      }
+
+      const catchRadiusX = basket.width * 0.56;
+      const catchRadiusY = basket.height * 0.65;
+      const attractRange = Math.max(210, width * 0.24);
+
+      for (let i = wholeFlowers.length - 1; i >= 0; i--) {
+        const f = wholeFlowers[i];
+        f.tilt += f.tiltSpeed * dt;
+        f.rotation += f.rotSpeed * dt;
+
+        let attractedNow = false;
+        if (isBraking && gameState === 'playing') {
+          const dx = basket.x - f.x;
+          const dy = (basket.y - 10) - f.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist < attractRange && f.y < basket.y + 18) {
+            attractedNow = true;
+            const pull = (1 - dist / attractRange);
+            // Brisa zen que guía suavemente la flor entera hacia la canasta
+            f.vx += (dx / (dist || 1)) * (340 + pull * 300) * dt;
+            f.vy += ((dy / (dist || 1)) * 240 - f.vy * 3.0) * dt;
+          }
+        }
+
+        if (!attractedNow) {
+          const targetSwayVx = Math.cos(timeSec * f.swayFreq + f.phase) * f.swayAmp;
+          f.vx += (targetSwayVx - f.vx) * Math.min(1, dt * 3.5);
+          const baseFall = 62;
+          f.vy += (baseFall - f.vy) * Math.min(1, dt * 2.8);
+        }
+
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+
+        // Mantener dentro de los márgenes laterales
+        if (f.x < f.radius + 10) {
+          f.x = f.radius + 10;
+          f.vx = Math.abs(f.vx) * 0.5;
+        } else if (f.x > width - f.radius - 10) {
+          f.x = width - f.radius - 10;
+          f.vx = -Math.abs(f.vx) * 0.5;
+        }
+
+        // Comprobar captura en la canasta (solo flores enteras)
+        if (
+          gameState === 'playing' &&
+          Math.abs(f.x - basket.x) < catchRadiusX &&
+          Math.abs(f.y - basket.y) < catchRadiusY
+        ) {
+          score++;
+          scoreDisplay.textContent = String(score);
+          playCatchNote();
+          spawnSparkles(f.x, basket.y - 8);
+          wholeFlowers.splice(i, 1);
+          continue;
+        }
+
+        // Si cae al suelo sin ser atrapada, pasa a formar parte de la alfombra violeta
+        if (f.y >= groundY + 2) {
+          addToCarpet(f.x, true, f.radius);
+          wholeFlowers.splice(i, 1);
+        }
+      }
+
+      // 3. Partículas luminosas al recolectar
+      for (let i = sparkles.length - 1; i >= 0; i--) {
+        const sp = sparkles[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.life -= dt * 1.9;
+        if (sp.life <= 0) {
+          sparkles.splice(i, 1);
+        }
+      }
+    }
+
+    function render(dt) {
+      drawBackground(dt);
+      drawGroundCarpet();
+
+      // Pétalos decorativos
+      for (let i = 0; i < bgPetals.length; i++) {
+        const p = bgPetals[i];
+        drawPetal(p.x, p.y, p.size, p.rotation, p.color, p.alpha);
+      }
+
+      // Canasta y brisa
+      drawBasket(dt);
+
+      // Flores enteras coleccionables
+      for (let i = 0; i < wholeFlowers.length; i++) {
+        const f = wholeFlowers[i];
+        drawWholeFlower(f.x, f.y, f.radius, f.rotation, f.tilt, 0.98, true);
+      }
+
+      // Destellos al atrapar
+      for (let i = 0; i < sparkles.length; i++) {
+        const sp = sparkles[i];
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, sp.life);
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function loop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      update(dt, timestamp / 1000);
+      render(dt);
+
+      requestAnimationFrame(loop);
+    }
+
+    window.onload = function () {
+      resize();
+      initAmbientScene();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>
